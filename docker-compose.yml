@@ -1,0 +1,69 @@
+services:
+  mongodb:
+    image: mongo:${MONGO_VERSION:-8.0}
+    container_name: mongodb
+    restart: unless-stopped
+
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-app_db}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+
+    ports:
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+
+    networks:
+      - mongodb_network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'mongosh --quiet -u "$${MONGO_INITDB_ROOT_USERNAME:-admin}" -p "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin --eval "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"'
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+    stop_grace_period: 1m
+
+  compass-web:
+    image: haohanyang/compass-web:${COMPASS_WEB_VERSION:-0.5.2}
+    container_name: compass-web
+    restart: unless-stopped
+
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+    environment:
+      CW_HOST: 0.0.0.0
+      CW_PORT: 8080
+      CW_MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-admin}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/${MONGO_INITDB_DATABASE:-app_db}?authSource=admin
+      CW_ENABLE_SHELL: "true"
+      CW_ENABLE_EDIT_CONNECTIONS: "true"
+      CW_BASIC_AUTH_USERNAME: ${COMPASS_WEB_USERNAME:-admin}
+      CW_BASIC_AUTH_PASSWORD: ${COMPASS_WEB_PASSWORD}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+
+    ports:
+      - "127.0.0.1:${COMPASS_WEB_PORT:-8081}:8080"
+
+    networks:
+      - mongodb_network
+
+networks:
+  mongodb_network:
+    name: mongodb_network
+    driver: bridge
+
+volumes:
+  mongodb_data:
+    name: mongodb_data
+
+  mongodb_config:
+    name: mongodb_config
